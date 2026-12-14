@@ -1,0 +1,5 @@
+date,unit,jurisdiction,gallons,fuel_type,price_per_gallon,total,vendor,vendor_location,purchaser,note
+2026-10-05,101,TX,100,diesel,3.50,350.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
+2026-10-06,101,OK,80,diesel,3.60,288.00,Loves Travel Stop,"800 I-35, Oklahoma City, OK",Amir Hussain,
+2026-10-05,102,TX,90,diesel,3.50,315.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Sara Khan,
+2026-10-07,102,NM,75,diesel,3.70,277.50,TA Travel Center,"450 I-40, Albuquerque, NM",Sara Khan,

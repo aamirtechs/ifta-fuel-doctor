@@ -1,0 +1,13 @@
+date,unit,jurisdiction,gallons,fuel_type,price_per_gallon,total,vendor,vendor_location,purchaser,note
+2026-10-05,101,TX,100,diesel,3.50,350.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
+2026-10-06,101,OK,80,diesel,3.60,288.00,Loves Travel Stop,"800 I-35, Oklahoma City, OK",Amir Hussain,
+2026-10-05,101,TX,100,diesel,3.99,399.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
+2026-10-05,102,TX,250,diesel,3.50,875.00,Pilot Travel Center,,,
+2026-10-09,105,AK,30,diesel,4.10,123.00,Anchorage Fuel,"10 Northern Lights Blvd, Anchorage, AK",Omar Ali,
+2026-10-10,106,TX,50,diesel,3.50,175.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Sara Khan,
+2026-10-11,107,ON,400,diesel,1.45,580.00,ONroute,"Highway 401, Toronto, ON",Omar Ali,
+2026-10-12,108,TX,40,reefer diesel,3.50,140.00,TA Travel Center,"900 I-20, Fort Worth, TX",Sara Khan,reefer tank
+2026-10-13,109,TX,60,mystery juice,3.00,180.00,Bulk Depot,"55 Industrial Rd, Houston, TX",Amir Hussain,bulk tank
+2026-09-29,110,TX,70,diesel,3.50,245.00,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
+2026-10-14,111,,45,diesel,3.50,157.50,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
+2026-10-15,112,TX,,diesel,3.50,,Pilot Travel Center,"1200 I-35, Dallas, TX",Amir Hussain,
