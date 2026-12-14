@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IFTA Fuel Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.checks{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+.checks label{margin:0;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>IFTA Fuel Doctor</h1><p>Audit the two CSV exports a small carrier already has, mileage and fuel purchases, before the quarterly IFTA fuel tax return is filed: fleet MPG outside a sane band, per-unit MPG outliers, odometer gaps and overlaps, miles with no fuel and fuel with no miles, missing receipt fields, duplicates, jurisdiction codes, reefer and bulk fuel, and a per-jurisdiction summary table. It checks records only and never computes tax owed.</p></div></header>
+<main><div class="card">
+<label for="file">Mileage CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the mileage CSV</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a mileage CSV here, or load the sample. Columns: date, unit, jurisdiction, miles, odometer_start, odometer_end, loaded_miles."></textarea>
+<label for="file2">Fuel CSV file</label>
+<input type="file" id="file2" accept=".csv,text/csv">
+<label for="input2">Or paste the fuel CSV</label>
+<textarea id="input2" spellcheck="false" placeholder="Paste a fuel purchases CSV here. Columns: date, unit, jurisdiction, gallons, fuel_type, price_per_gallon, total, vendor, vendor_location, purchaser, note."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-quarter">Quarter <span class="hint">(--quarter)</span></label><input type="text" id="opt-quarter" placeholder="2026Q4"></div>
+<div><label for="opt-min-mpg">Min MPG <span class="hint">(--min-mpg)</span></label><input type="number" id="opt-min-mpg" step="any" value="4"></div>
+<div><label for="opt-max-mpg">Max MPG <span class="hint">(--max-mpg)</span></label><input type="number" id="opt-max-mpg" step="any" value="12"></div>
+<div><label for="opt-gap">Gap miles <span class="hint">(--gap-miles)</span></label><input type="number" id="opt-gap" step="any" value="10"></div>
+<div><label for="opt-outlier">MPG outlier % <span class="hint">(--mpg-outlier-pct)</span></label><input type="number" id="opt-outlier" step="any" value="25"></div>
+<div><label for="opt-max-fill">Max fill gallons <span class="hint">(--max-fill-gallons)</span></label><input type="number" id="opt-max-fill" step="any" value="300"></div>
+<div><label for="opt-max">Max examples <span class="hint">(--max-examples)</span></label><input type="number" id="opt-max" step="1" value="5"></div>
+<div><label for="opt-format">Output <span class="hint">(--json)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option></select></div>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="opt-verbose"> Verbose</label>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/ifta-fuel-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of ifta_fuel_doctor.py. No DOM access in this block.
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_STRIP_RE = new RegExp("^[" + PY_WS_CLASS + "]+|[" + PY_WS_CLASS + "]+$", "g");
+var PY_SPACE_RE = new RegExp("[" + PY_WS_CLASS + "]");
+function pyStrip(s) { return String(s).replace(PY_STRIP_RE, ""); }
+function cpLen(s) { return Array.from(String(s)).length; }
+function truncCp(s, n) { return Array.from(String(s)).slice(0, n).join(""); }
+function padRightCp(s, w) { s = String(s); var n = cpLen(s); while (n < w) { s += " "; n++; } return s; }
+function padLeftCp(s, w) { s = String(s); var n = cpLen(s); while (n < w) { s = " " + s; n++; } return s; }
+function cmpPyStr(a, b) {
+  var aa = Array.from(String(a)), bb = Array.from(String(b));
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = aa[i].codePointAt(0), cb = bb[i].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  return aa.length === bb.length ? 0 : (aa.length < bb.length ? -1 : 1);
+}
+function sortedStrs(arr) { return arr.slice().sort(cmpPyStr); }
+var NON_PRINTABLE_RE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}\p{Zs}]/u;
+function hexPad(cp, w) { var h = cp.toString(16); while (h.length < w) h = "0" + h; return h; }
+function pyRepr(s) {
+  s = String(s);
+  var quote = "'";
+  if (s.indexOf("'") >= 0 && s.indexOf('"') < 0) quote = '"';
+  var out = quote;
+  for (const ch of s) {
+    var cp = ch.codePointAt(0);
+    if (ch === quote || ch === "\\") out += "\\" + ch;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (cp === 0x20 || !NON_PRINTABLE_RE.test(ch)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexPad(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexPad(cp, 4);
+    else out += "\\U" + hexPad(cp, 8);
+  }
+  return out + quote;
+}
+// CSV parsing with CPython csv module semantics, comma delimiter.
+function UsageError(message) { var e = new Error(message); e.isUsageError = true; return e; }
+function parseCsvRows(text) {
+  var rows = [], row = [], field = "";
+  var state = 0, skipLF = false, touched = false;
+  function endField() { row.push(field); field = ""; }
+  function endRow() {
+    if (!touched && row.length === 0 && field === "") rows.push([]);
+    else { endField(); rows.push(row); }
+    row = []; touched = false;
+  }
+  function pushCh(ch) {
+    field += ch;
+    if (field.length > 131072 && cpLen(field) > 131072)
+      throw UsageError("field larger than field limit (131072)");
+  }
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (skipLF) { skipLF = false; if (ch === "\n") continue; }
+    if (state === 2) {
+      if (ch === '"') state = 3; else pushCh(ch);
+      continue;
+    }
+    if (state === 3) {
+      if (ch === '"') { pushCh('"'); state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") { endField(); state = 0; touched = true; continue; }
+    if (ch === "\r" || ch === "\n") {
+      // CPython csv raises on a bare CR inside an unquoted field
+      // when more content follows.
+      if (ch === "\r" && i + 1 < text.length && text[i + 1] !== "\n")
+        throw UsageError("new-line character seen in unquoted field - " +
+          "do you need to open the file with newline=''?");
+      endRow(); state = 0;
+      if (ch === "\r") skipLF = true;
+      continue;
+    }
+    if (state === 0 && ch === '"') { state = 2; touched = true; continue; }
+    pushCh(ch); state = 1; touched = true;
+  }
+  if (state !== 0 || row.length > 0 || field !== "") endRow();
+  return rows;
+}
+// Exact decimal rounding of a double, half even, like Python round and
+// percent formatting. Returns a decimal string with exactly digits places.
+function roundFixedStr(x, digits) {
+  if (Number.isNaN(x)) return "nan";
+  if (!isFinite(x)) return x > 0 ? "inf" : "-inf";
+  var buf = new DataView(new ArrayBuffer(8));
+  buf.setFloat64(0, x);
+  var bits = buf.getBigUint64(0);
+  var sign = (bits >> 63n) !== 0n;
+  var expBits = Number((bits >> 52n) & 0x7ffn);
+  var frac = bits & ((1n << 52n) - 1n);
+  var mant, e2;
+  if (expBits === 0) { mant = frac; e2 = -1074; }
+  else { mant = frac | (1n << 52n); e2 = expBits - 1075; }
+  var num = mant * (10n ** BigInt(digits));
+  var scaled;
+  if (e2 >= 0) scaled = num << BigInt(e2);
+  else {
+    var shift = BigInt(-e2);
+    var q = num >> shift;
+    var r = num - (q << shift);
+    var half = 1n << (shift - 1n);
+    if (r > half || (r === half && (q & 1n) === 1n)) q += 1n;
+    scaled = q;
+  }
+  var s = scaled.toString();
+  if (digits > 0) {
+    while (s.length <= digits) s = "0" + s;
+    s = s.slice(0, s.length - digits) + "." + s.slice(s.length - digits);
+  }
+  return (sign ? "-" : "") + s;
+}
+function pyRound(x, digits) {
+  if (!isFinite(x)) return x;
+  return Number(roundFixedStr(x, digits));
+}
+function fmtNum(value, places) {
+  // Port of _fmt: "%.*f" then strip trailing zeros and dot.
+  if (places === undefined) places = 1;
+  if (value === null || value === undefined) return "-";
+  var text = roundFixedStr(value, places);
+  if (text.indexOf(".") >= 0)
+    text = text.replace(/0+$/, "").replace(/\.$/, "");
+  return text;
+}
+function pyFloatRepr(x) {
+  // Python repr of a float, as json.dumps emits it.
+  if (Number.isNaN(x)) return "NaN";
+  if (!isFinite(x)) return x > 0 ? "Infinity" : "-Infinity";
+  if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";
+  var sign = x < 0 ? "-" : "";
+  var s = String(Math.abs(x));
+  var expPart = 0, mant = s;
+  var eIdx = s.indexOf("e");
+  if (eIdx >= 0) { mant = s.slice(0, eIdx); expPart = parseInt(s.slice(eIdx + 1), 10); }
+  var dot = mant.indexOf(".");
+  var digits, pointPos;
+  if (dot >= 0) {
+    digits = mant.slice(0, dot) + mant.slice(dot + 1);
+    pointPos = dot + expPart;
+  } else {
+    digits = mant;
+    pointPos = mant.length + expPart;
+  }
+  var lead = 0;
+  while (lead < digits.length && digits[lead] === "0") lead++;
+  digits = digits.slice(lead);
+  pointPos -= lead;
+  digits = digits.replace(/0+$/, "");
+  var exponent = pointPos - 1;
+  if (exponent >= -4 && exponent < 16) {
+    if (pointPos <= 0) return sign + "0." + "0".repeat(-pointPos) + digits;
+    if (pointPos >= digits.length)
+      return sign + digits + "0".repeat(pointPos - digits.length) + ".0";
+    return sign + digits.slice(0, pointPos) + "." + digits.slice(pointPos);
+  }
+  var mantOut = digits.length === 1 ? digits
+    : digits[0] + "." + digits.slice(1);
+  var es = String(Math.abs(exponent));
+  if (es.length < 2) es = "0" + es;
+  return sign + mantOut + "e" + (exponent < 0 ? "-" : "+") + es;
+}
+function pyFloatRaw(x) { return { __raw: pyFloatRepr(x) }; }
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null || value === undefined) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (value && value.__raw !== undefined) return value.__raw;
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  var keys = Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(value[k], ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+// Unicode decimal digit blocks: [first code point].
+var ND_BLOCKS = [48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664, 3792, 3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216, 43264, 43472, 43504, 43600, 44016, 65296, 66720, 68912, 69734, 69872, 69942, 70096, 70384, 70736, 70864, 71248, 71360, 71472, 71904, 72016, 72784, 73040, 73120, 73552, 92768, 92864, 93008, 120782, 120792, 120802, 120812, 120822, 123200, 123632, 124144, 125264, 130032];
+function digitValue(ch) {
+  var cp = ch.codePointAt(0);
+  for (var i = 0; i < ND_BLOCKS.length; i++) {
+    if (cp >= ND_BLOCKS[i] && cp < ND_BLOCKS[i] + 10) return cp - ND_BLOCKS[i];
+  }
+  return null;
+}
+function normalizeDigits(s) {
+  var out = "";
+  for (const ch of String(s)) {
+    var v = digitValue(ch);
+    out += v !== null ? String(v) : ch;
+  }
+  return out;
+}
+// Python float(text): returns the number, or null when float() raises.
+function pyFloatValue(text) {
+  var t = normalizeDigits(pyStrip(text));
+  var m = /^([+-]?)(inf(?:inity)?|nan)$/i.exec(t);
+  if (m) {
+    if (m[2].toLowerCase() === "nan") return NaN;
+    return m[1] === "-" ? -Infinity : Infinity;
+  }
+  if (!/^[+-]?(?:\d(?:_?\d)*)(?:\.(?:\d(?:_?\d)*)?)?(?:[eE][+-]?\d(?:_?\d)*)?$/.test(t) &&
+      !/^[+-]?\.(?:\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/.test(t))
+    return null;
+  return Number(t.replace(/_/g, ""));
+}
+// Python int(text) for the --max-examples option.
+function pyIntValue(text) {
+  var t = normalizeDigits(pyStrip(text));
+  if (!/^[+-]?\d(?:_?\d)*$/.test(t)) return null;
+  return Number(t.replace(/_/g, ""));
+}
+function pyOr0(v) {
+  // Python "v or 0": None and 0.0 become int 0, NaN stays NaN.
+  return (v === null || v === undefined || v === 0) ? 0 : v;
+}
+
+// Port of ifta_fuel_doctor.py.
+var VERSION = "1.0.0";
+var US_STATES = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas",
+  CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware",
+  DC: "District of Columbia", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana",
+  IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana",
+  ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan",
+  MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina",
+  ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon",
+  PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington",
+  WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming"
+};
+var CA_PROVINCES = {
+  AB: "Alberta", BC: "British Columbia", MB: "Manitoba",
+  NB: "New Brunswick", NL: "Newfoundland and Labrador",
+  NS: "Nova Scotia", NT: "Northwest Territories", NU: "Nunavut",
+  ON: "Ontario", PE: "Prince Edward Island", QC: "Quebec",
+  SK: "Saskatchewan", YT: "Yukon"
+};
+var JURISDICTIONS = {};
+Object.keys(US_STATES).forEach(function (c) { JURISDICTIONS[c] = US_STATES[c]; });
+Object.keys(CA_PROVINCES).forEach(function (c) { JURISDICTIONS[c] = CA_PROVINCES[c]; });
+var NON_IFTA = { AK: 1, HI: 1, DC: 1, NT: 1, NU: 1, YT: 1 };
+var NAME_TO_CODE = {};
+Object.keys(JURISDICTIONS).forEach(function (code) {
+  NAME_TO_CODE[JURISDICTIONS[code].toLowerCase()] = code;
+});
+NAME_TO_CODE["newfoundland"] = "NL";
+NAME_TO_CODE["pei"] = "PE";
+NAME_TO_CODE["washington dc"] = "DC";
+var REEFER_MARKERS = ["reefer", "auxiliary", "aux fuel", "apu",
+  "generator", "non-tractor", "nontractor", "trailer fuel"];
+var KNOWN_FUEL_WORDS = ["diesel", "gasoline", "petrol", "biodiesel",
+  "propane", "cng", "lng", "ethanol", "hydrogen", "kerosene", "def"]
+  .concat(REEFER_MARKERS);
+var MILEAGE_HEADERS = [
+  ["date", ["date", "trip date", "day"]],
+  ["unit", ["unit", "unit number", "truck", "truck number", "vehicle",
+            "tractor"]],
+  ["jurisdiction", ["jurisdiction", "state", "province",
+                    "state province", "jurisdiction code"]],
+  ["miles", ["miles", "total miles", "distance", "miles driven",
+             "jurisdiction miles"]],
+  ["odometer_start", ["odometer start", "odo start", "start odometer",
+                      "beginning odometer", "odometer begin"]],
+  ["odometer_end", ["odometer end", "odo end", "end odometer",
+                    "ending odometer"]],
+  ["loaded_miles", ["loaded miles", "loaded"]],
+  ["deadhead_miles", ["deadhead miles", "deadhead", "empty miles"]],
+  ["miles_type", ["miles type", "mile type", "load type"]],
+  ["note", ["note", "notes", "comment", "comments"]]
+];
+var FUEL_HEADERS = [
+  ["date", ["date", "purchase date", "transaction date", "fuel date"]],
+  ["unit", ["unit", "unit number", "truck", "truck number", "vehicle",
+            "tractor"]],
+  ["jurisdiction", ["jurisdiction", "state", "province",
+                    "state province", "jurisdiction code"]],
+  ["gallons", ["gallons", "gallon", "qty", "quantity", "fuel gallons",
+               "gallons purchased"]],
+  ["fuel_type", ["fuel type", "fuel", "product", "fuel product"]],
+  ["price_per_gallon", ["price per gallon", "price", "unit price",
+                        "ppg", "price gallon"]],
+  ["total", ["total", "total cost", "amount", "total amount", "cost"]],
+  ["vendor", ["vendor", "seller", "seller name", "station", "merchant",
+              "vendor name"]],
+  ["vendor_location", ["vendor location", "seller address", "address",
+                       "location", "station address", "vendor address"]],
+  ["purchaser", ["purchaser", "purchaser name", "driver", "buyer",
+                 "card holder", "cardholder"]],
+  ["note", ["note", "notes", "comment", "comments"]]
+];
+
+function isLeap(y) { return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0); }
+var MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function validDate(y, m, d) {
+  if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1) return false;
+  var dim = MONTH_DAYS[m - 1] + (m === 2 && isLeap(y) ? 1 : 0);
+  return d <= dim;
+}
+function daysFromCivil(y, m, d) {
+  y -= m <= 2 ? 1 : 0;
+  var era = Math.floor(y / 400);
+  var yoe = y - era * 400;
+  var mp = (m + 9) % 12;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  z += 719468;
+  var era = Math.floor(z / 146097);
+  var doe = z - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) +
+    Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var m = mp < 10 ? mp + 3 : mp - 9;
+  return { y: y + (m <= 2 ? 1 : 0), m: m, d: d };
+}
+function isoWeekday(y, m, d) {
+  // Monday 1 to Sunday 7.
+  var days = daysFromCivil(y, m, d);
+  return ((days + 3) % 7 + 7) % 7 + 1;
+}
+function isoWeekDate(y, week, weekday) {
+  if (y < 1 || y > 9999 || week < 1 || weekday < 1 || weekday > 7)
+    return null;
+  var jan1 = isoWeekday(y, 1, 1);
+  var weeks = (jan1 === 4 || (jan1 === 3 && isLeap(y))) ? 53 : 52;
+  if (week > weeks) return null;
+  var jan4 = daysFromCivil(y, 1, 4);
+  var monday = jan4 - (isoWeekday(y, 1, 4) - 1);
+  var result = civilFromDays(monday + (week - 1) * 7 + (weekday - 1));
+  if (!validDate(result.y, result.m, result.d)) return null;
+  return result;
+}
+function validTimeRest(rest) {
+  // rest is "" or one separator character plus a time, as
+  // datetime.fromisoformat accepts after the date part.
+  if (rest === "") return true;
+  var chars = Array.from(rest);
+  if (chars.length < 2) return false;
+  var t = chars.slice(1).join("");
+  var m = /^(\d{2})(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,]\d+)?(Z|[+-]\d{2}(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,]\d+)?)?$/.exec(t);
+  if (!m) return false;
+  var hh = Number(m[1]);
+  var mm = m[2] !== undefined ? Number(m[2])
+    : (m[4] !== undefined ? Number(m[4]) : 0);
+  var ss = m[3] !== undefined ? Number(m[3])
+    : (m[5] !== undefined ? Number(m[5]) : 0);
+  if (hh > 23 || mm > 59 || ss > 59) return false;
+  var offset = m[6];
+  if (offset && offset !== "Z") {
+    var oh = Number(offset.slice(1, 3));
+    var om = m[7] !== undefined ? Number(m[7])
+      : (m[9] !== undefined ? Number(m[9]) : 0);
+    var os = m[8] !== undefined ? Number(m[8])
+      : (m[10] !== undefined ? Number(m[10]) : 0);
+    var frac = /[.,](\d+)$/.exec(offset);
+    var total = oh * 3600 + om * 60 + os +
+      (frac ? Number("0." + frac[1]) : 0);
+    if (total >= 86400) return false;
+  }
+  return true;
+}
+function fromIsoFormat(text) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})([\s\S]*)$/.exec(text) ||
+          /^(\d{4})(\d{2})(\d{2})([\s\S]*)$/.exec(text);
+  if (m) {
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    if (!validDate(y, mo, d) || !validTimeRest(m[4])) return null;
+    return { y: y, m: mo, d: d };
+  }
+  m = /^(\d{4})-W(\d{2})(?:-(\d))?([\s\S]*)$/.exec(text) ||
+      /^(\d{4})W(\d{2})(\d)?([\s\S]*)$/.exec(text);
+  if (m) {
+    var wd = m[3] !== undefined ? Number(m[3]) : 1;
+    var date = isoWeekDate(Number(m[1]), Number(m[2]), wd);
+    if (!date || !validTimeRest(m[4])) return null;
+    return date;
+  }
+  return null;
+}
+var MONTH_ABBR = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function parseDate(text) {
+  if (text === null || text === undefined) return null;
+  text = pyStrip(text);
+  if (!text) return null;
+  var candidate = text;
+  if (candidate.endsWith("Z") || candidate.endsWith("z"))
+    candidate = candidate.slice(0, -1);
+  var iso = fromIsoFormat(candidate);
+  if (iso) return iso;
+  // strptime formats. The year may use Unicode decimal digits,
+  // the other numeric fields are ASCII only in CPython strptime.
+  var ws = "[" + PY_WS_CLASS + "]+";
+  var year = "(\\p{Nd}{4})";
+  function yr(s) { return Number(normalizeDigits(s)); }
+  var m;
+  m = new RegExp("^" + year + "-(\\d{1,2})-(\\d{1,2})T(\\d{1,2}):(\\d{1,2}):(\\d{1,2})$", "u").exec(candidate) ||
+      new RegExp("^" + year + "-(\\d{1,2})-(\\d{1,2})" + ws + "(\\d{1,2}):(\\d{1,2}):(\\d{1,2})$", "u").exec(candidate);
+  if (m) {
+    if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59)
+      return null;
+    return validDate(yr(m[1]), Number(m[2]), Number(m[3]))
+      ? { y: yr(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
+  }
+  m = new RegExp("^" + year + "-(\\d{1,2})-(\\d{1,2})" + ws + "(\\d{1,2}):(\\d{1,2})$", "u").exec(candidate);
+  if (m) {
+    if (Number(m[4]) > 23 || Number(m[5]) > 59) return null;
+    return validDate(yr(m[1]), Number(m[2]), Number(m[3]))
+      ? { y: yr(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
+  }
+  m = new RegExp("^" + year + "-(\\d{1,2})-(\\d{1,2})$", "u").exec(candidate);
+  if (m) {
+    return validDate(yr(m[1]), Number(m[2]), Number(m[3]))
+      ? { y: yr(m[1]), m: Number(m[2]), d: Number(m[3]) } : null;
+  }
+  m = new RegExp("^(\\d{1,2})/(\\d{1,2})/" + year + "(?:" + ws + "(\\d{1,2}):(\\d{1,2}))?$", "u").exec(candidate);
+  if (m && validDate(yr(m[3]), Number(m[1]), Number(m[2])) &&
+      (m[4] === undefined ||
+       (Number(m[4]) <= 23 && Number(m[5]) <= 59))) {
+    return { y: yr(m[3]), m: Number(m[1]), d: Number(m[2]) };
+  }
+  m = new RegExp("^(\\d{1,2})/(\\d{1,2})/" + year + "$", "u").exec(candidate);
+  if (m && validDate(yr(m[3]), Number(m[2]), Number(m[1]))) {
+    return { y: yr(m[3]), m: Number(m[2]), d: Number(m[1]) };
+  }
+  m = new RegExp("^(\\d{1,2})" + ws + "([A-Za-z]{3})" + ws + year + "$", "u").exec(candidate);
+  if (m && MONTH_ABBR[m[2].toLowerCase()] &&
+      validDate(yr(m[3]), MONTH_ABBR[m[2].toLowerCase()], Number(m[1]))) {
+    return { y: yr(m[3]), m: MONTH_ABBR[m[2].toLowerCase()],
+             d: Number(m[1]) };
+  }
+  m = new RegExp("^([A-Za-z]{3})" + ws + "(\\d{1,2})" + ws + year + "$", "u").exec(candidate);
+  if (m && MONTH_ABBR[m[1].toLowerCase()] &&
+      validDate(yr(m[3]), MONTH_ABBR[m[1].toLowerCase()], Number(m[2]))) {
+    return { y: yr(m[3]), m: MONTH_ABBR[m[1].toLowerCase()],
+             d: Number(m[2]) };
+  }
+  return null;
+}
+function cmpDate(a, b) {
+  if (a.y !== b.y) return a.y < b.y ? -1 : 1;
+  if (a.m !== b.m) return a.m < b.m ? -1 : 1;
+  if (a.d !== b.d) return a.d < b.d ? -1 : 1;
+  return 0;
+}
+function isoDate(d) {
+  var y = String(d.y);
+  while (y.length < 4) y = "0" + y;
+  return y + "-" + String(d.m).padStart(2, "0") + "-" +
+    String(d.d).padStart(2, "0");
+}
+function parseNumber(text) {
+  if (text === null || text === undefined) return null;
+  var cleaned = pyStrip(text).replace(/,/g, "").replace(/\$/g, "")
+    .replace(/ /g, "");
+  if (!cleaned) return null;
+  return pyFloatValue(cleaned);
+}
+function normalizeHeader(name) {
+  var text = pyStrip(name || "").toLowerCase();
+  text = text.replace(/_/g, " ").replace(/-/g, " ");
+  return pyStrip(text.replace(new RegExp("[" + PY_WS_CLASS + "]+", "g"), " "));
+}
+function normalizeJurisdiction(text) {
+  var value = pyStrip(text || "");
+  if (!value) return "";
+  if (Object.prototype.hasOwnProperty.call(JURISDICTIONS, value.toUpperCase()))
+    return value.toUpperCase();
+  var byName = NAME_TO_CODE[value.toLowerCase()];
+  return byName !== undefined ? byName : value.toUpperCase();
+}
+function parseQuarter(text) {
+  if (text === null || text === undefined) return null;
+  var m = /^(\p{Nd}{4})-?[Qq]([1-4])$/u.exec(pyStrip(text));
+  if (!m) return null;
+  return { y: Number(normalizeDigits(m[1])), q: Number(m[2]) };
+}
+function quarterBounds(quarter) {
+  var firstMonth = 3 * (quarter.q - 1) + 1;
+  var lastMonth = firstMonth + 2;
+  var lastDay = MONTH_DAYS[lastMonth - 1] +
+    (lastMonth === 2 && isLeap(quarter.y) ? 1 : 0);
+  return [{ y: quarter.y, m: firstMonth, d: 1 },
+          { y: quarter.y, m: lastMonth, d: lastDay }];
+}
+function quarterLabel(quarter) { return quarter.y + "Q" + quarter.q; }
+function defaultOpts() {
+  return { quarter: null, min_mpg: 4.0, max_mpg: 12.0, gap_miles: 10.0,
+    mpg_outlier_pct: 25.0, max_fill_gallons: 300.0, max_examples: 5,
+    verbose: false };
+}
+function makeFinding(subject, code, severity, message, source, unit) {
+  return { subject: subject, code: code, severity: severity,
+    message: message, source: source || "fleet",
+    unit: unit === undefined ? null : unit };
+}
+function parseReader(text, headerMap, essential, label) {
+  var records = parseCsvRows(String(text).replace(/^\uFEFF+/, ""));
+  var rawRows = records.filter(function (row) {
+    return row.some(function (cell) { return pyStrip(cell) !== ""; });
+  });
+  if (!rawRows.length) throw UsageError(label + " CSV is empty");
+  var header = rawRows[0];
+  var alias = {};
+  headerMap.forEach(function (pair) {
+    pair[1].forEach(function (spelling) { alias[spelling] = pair[0]; });
+  });
+  var columnOf = {};
+  header.forEach(function (name, index) {
+    var field = alias[normalizeHeader(name)];
+    if (field && !(field in columnOf)) columnOf[field] = index;
+  });
+  var missing = essential.filter(function (f) { return !(f in columnOf); });
+  if (missing.length) {
+    throw UsageError(label + " CSV is missing required column(s): " +
+      missing.join(", "));
+  }
+  var rows = [], findings = [];
+  for (var offset = 0; offset < rawRows.length - 1; offset++) {
+    var raw = rawRows[offset + 1];
+    var line = offset + 2;
+    if (raw.length !== header.length) {
+      findings.push(makeFinding(label + " row " + line, "malformed-row",
+        "error", "row has " + raw.length + " fields, header has " +
+        header.length + "; row skipped", label));
+      continue;
+    }
+    var row = { line: line };
+    headerMap.forEach(function (pair) {
+      var index = columnOf[pair[0]];
+      row[pair[0]] = index !== undefined ? pyStrip(raw[index]) : "";
+    });
+    row.date_value = parseDate(row.date);
+    row.unit_value = pyStrip(row.unit);
+    row.jurisdiction_value = normalizeJurisdiction(row.jurisdiction);
+    row.included = true;
+    rows.push(row);
+  }
+  return { rows: rows, findings: findings,
+    columns: new Set(Object.keys(columnOf)) };
+}
+function parseMileageText(text) {
+  var parsed = parseReader(text, MILEAGE_HEADERS,
+    ["date", "unit", "jurisdiction", "miles"], "mileage");
+  parsed.rows.forEach(function (row) {
+    row.miles_value = parseNumber(row.miles);
+    row.odo_start = parseNumber(row.odometer_start);
+    row.odo_end = parseNumber(row.odometer_end);
+    row.loaded_value = parseNumber(row.loaded_miles);
+    row.deadhead_value = parseNumber(row.deadhead_miles);
+  });
+  return parsed;
+}
+function parseFuelText(text) {
+  var parsed = parseReader(text, FUEL_HEADERS,
+    ["date", "unit", "jurisdiction", "gallons"], "fuel");
+  parsed.rows.forEach(function (row) {
+    row.gallons_value = parseNumber(row.gallons);
+    row.price_value = parseNumber(row.price_per_gallon);
+    row.total_value = parseNumber(row.total);
+    var markerText = (row.fuel_type + " " + row.note).toLowerCase();
+    row.reefer = REEFER_MARKERS.some(function (marker) {
+      return markerText.indexOf(marker) >= 0;
+    });
+    row.bulk = (row.fuel_type + " " + row.note + " " + row.vendor)
+      .toLowerCase().indexOf("bulk") >= 0;
+  });
+  return parsed;
+}
+
+function audit(mileage, fuel, opts, mileageColumns, fuelColumns) {
+  var findings = [];
+  function add(subject, code, severity, message, source, unit) {
+    findings.push(makeFinding(subject, code, severity, message,
+      source, unit));
+  }
+  var quarter = opts.quarter;
+  var bounds = null;
+  if (quarter) {
+    if (quarter.y === 0) throw UsageError("year 0 is out of range");
+    bounds = quarterBounds(quarter);
+  }
+  function checkCommon(row, source) {
+    var subject = source + " row " + row.line;
+    var unit = row.unit_value || null;
+    if (!row.date) {
+      add(subject, "missing-date", "error", "no date on the row",
+        source, unit);
+      row.included = false;
+    } else if (row.date_value === null) {
+      add(subject, "invalid-date", "error",
+        "date " + pyRepr(row.date) + " is not a readable date",
+        source, unit);
+      row.included = false;
+    } else if (bounds && (cmpDate(row.date_value, bounds[0]) < 0 ||
+               cmpDate(row.date_value, bounds[1]) > 0)) {
+      add(subject, "outside-quarter", "error",
+        "date " + isoDate(row.date_value) + " is outside " +
+        quarterLabel(quarter) + " (" + isoDate(bounds[0]) + " to " +
+        isoDate(bounds[1]) + "); row excluded from totals",
+        source, unit);
+      row.included = false;
+    }
+    if (!row.unit_value) {
+      add(subject, "missing-unit", "error",
+        "no unit number on the row", source, unit);
+    }
+    var code = row.jurisdiction_value;
+    if (!code) {
+      add(subject, "missing-jurisdiction", "error",
+        "no jurisdiction on the row; the miles or gallons cannot " +
+        "be assigned to a jurisdiction", source, unit);
+    } else if (!Object.prototype.hasOwnProperty.call(JURISDICTIONS, code)) {
+      add(subject, "invalid-jurisdiction", "error",
+        "jurisdiction " + pyRepr(row.jurisdiction) +
+        " is not a US state or Canadian province code", source, unit);
+    } else if (NON_IFTA[code]) {
+      add(subject, "non-ifta-jurisdiction", "warning",
+        code + " (" + JURISDICTIONS[code] + ") is not an IFTA member " +
+        "jurisdiction; report it separately, not on the IFTA return",
+        source, unit);
+    }
+    return [subject, unit];
+  }
+
+  if (!mileageColumns.has("odometer_start") ||
+      !mileageColumns.has("odometer_end")) {
+    add("mileage file", "missing-column", "warning",
+      "no odometer start/end columns; odometer continuity cannot " +
+      "be checked", "mileage");
+  }
+  var receiptColumns = [["vendor", "seller name"],
+    ["vendor_location", "seller address"], ["fuel_type", "fuel type"],
+    ["purchaser", "purchaser name"]];
+  receiptColumns.forEach(function (pair) {
+    if (!fuelColumns.has(pair[0])) {
+      add("fuel file", "missing-column", "warning",
+        "no " + pair[1] + " column; that mandatory receipt field " +
+        "cannot be checked", "fuel");
+    }
+  });
+  if (!fuelColumns.has("price_per_gallon") && !fuelColumns.has("total")) {
+    add("fuel file", "missing-column", "warning",
+      "no price column; that mandatory receipt field cannot be " +
+      "checked", "fuel");
+  }
+  if (!mileage.length) {
+    add("mileage file", "empty-file", "warning",
+      "mileage CSV has a header but no rows", "mileage");
+  }
+  if (!fuel.length) {
+    add("fuel file", "empty-file", "warning",
+      "fuel CSV has a header but no rows", "fuel");
+  }
+
+  var seenMileage = new Map();
+  mileage.forEach(function (row) {
+    var checked = checkCommon(row, "mileage");
+    var subject = checked[0], unit = checked[1];
+    var miles = row.miles_value;
+    if (!row.miles) {
+      add(subject, "missing-miles", "error", "no miles on the row",
+        "mileage", unit);
+      row.included = false;
+    } else if (miles === null) {
+      add(subject, "invalid-miles", "error",
+        "miles " + pyRepr(row.miles) + " is not a number",
+        "mileage", unit);
+      row.included = false;
+    } else if (miles < 0) {
+      add(subject, "negative-miles", "error",
+        "miles is " + fmtNum(miles) + "; miles cannot be negative",
+        "mileage", unit);
+      row.included = false;
+    } else if (miles === 0) {
+      add(subject, "zero-miles", "warning",
+        "zero miles on the row; keep it only if the unit really " +
+        "did not move in " +
+        (row.jurisdiction_value || "this jurisdiction"),
+        "mileage", unit);
+    }
+    [["odometer_start", "start"], ["odometer_end", "end"]]
+    .forEach(function (pair) {
+      if (row[pair[0]] && parseNumber(row[pair[0]]) === null) {
+        add(subject, "invalid-odometer", "error",
+          "odometer " + pair[1] + " " + pyRepr(row[pair[0]]) +
+          " is not a number", "mileage", unit);
+      }
+    });
+    var start = row.odo_start, end = row.odo_end;
+    if ((start === null) !== (end === null) &&
+        mileageColumns.has("odometer_start") &&
+        mileageColumns.has("odometer_end")) {
+      add(subject, "incomplete-odometer", "warning",
+        "only one odometer reading on the row; continuity cannot " +
+        "be checked for it", "mileage", unit);
+    }
+    if (start !== null && end !== null) {
+      var span;
+      if (end < start) {
+        if (start >= 900000 && end <= 100000) {
+          add(subject, "odometer-rollover", "warning",
+            "odometer goes " + fmtNum(start, 0) + " to " +
+            fmtNum(end, 0) + ", read as a rollover past 1,000,000; " +
+            "confirm the unit really rolled", "mileage", unit);
+          span = (1000000 - start) + end;
+        } else {
+          add(subject, "odometer-end-before-start", "error",
+            "odometer end " + fmtNum(end, 0) + " is before start " +
+            fmtNum(start, 0), "mileage", unit);
+          span = null;
+        }
+      } else {
+        span = end - start;
+      }
+      if (span !== null && miles !== null && miles >= 0) {
+        var tolerance = Math.max(2.0, 0.02 * span);
+        if (Math.abs(span - miles) > tolerance) {
+          add(subject, "miles-odometer-mismatch", "warning",
+            "miles says " + fmtNum(miles) +
+            " but the odometer span is " + fmtNum(span),
+            "mileage", unit);
+        }
+      }
+    }
+    var key = JSON.stringify([row.unit_value, row.date,
+      row.jurisdiction_value, row.miles, row.odometer_start,
+      row.odometer_end]);
+    if (row.unit_value && row.date) {
+      if (seenMileage.has(key)) {
+        add(subject, "duplicate-mileage-row", "error",
+          "same unit, date, jurisdiction, miles, and odometer " +
+          "readings as mileage row " + seenMileage.get(key) +
+          "; later row excluded from totals", "mileage", unit);
+        row.included = false;
+      } else {
+        seenMileage.set(key, row.line);
+      }
+    }
+  });
+
+  var byUnit = new Map();
+  mileage.forEach(function (row) {
+    if (row.included && row.unit_value && row.date_value &&
+        row.odo_start !== null && row.odo_end !== null) {
+      if (!byUnit.has(row.unit_value)) byUnit.set(row.unit_value, []);
+      byUnit.get(row.unit_value).push(row);
+    }
+  });
+  sortedStrs(Array.from(byUnit.keys())).forEach(function (unit) {
+    var rows = byUnit.get(unit).slice().sort(function (a, b) {
+      var c = cmpDate(a.date_value, b.date_value);
+      return c !== 0 ? c : a.line - b.line;
+    });
+    for (var i = 0; i + 1 < rows.length; i++) {
+      var prev = rows[i], nxt = rows[i + 1];
+      var gap = nxt.odo_start - prev.odo_end;
+      if (gap < -500000) gap += 1000000;
+      var subject = "unit " + unit;
+      if (gap < 0) {
+        add(subject, "odometer-overlap", "error",
+          "odometer overlaps by " + fmtNum(-gap) +
+          " miles between mileage rows " + prev.line + " and " +
+          nxt.line + " (end " + fmtNum(prev.odo_end, 0) +
+          ", next start " + fmtNum(nxt.odo_start, 0) +
+          "); miles may be double counted", "mileage", unit);
+      } else if (gap > opts.gap_miles) {
+        add(subject, "odometer-gap", "warning",
+          "odometer gap of " + fmtNum(gap) +
+          " miles between mileage rows " + prev.line + " and " +
+          nxt.line + " (end " + fmtNum(prev.odo_end, 0) +
+          ", next start " + fmtNum(nxt.odo_start, 0) +
+          "); unsupported miles are a common audit finding",
+          "mileage", unit);
+      }
+    }
+  });
+
+  var seenFuel = new Map();
+  fuel.forEach(function (row) {
+    var checked = checkCommon(row, "fuel");
+    var subject = checked[0], unit = checked[1];
+    var gallons = row.gallons_value;
+    if (!row.gallons) {
+      add(subject, "missing-gallons", "error", "no gallons on the row",
+        "fuel", unit);
+      row.included = false;
+    } else if (gallons === null) {
+      add(subject, "invalid-gallons", "error",
+        "gallons " + pyRepr(row.gallons) + " is not a number",
+        "fuel", unit);
+      row.included = false;
+    } else if (gallons < 0) {
+      add(subject, "negative-gallons", "error",
+        "gallons is " + fmtNum(gallons) +
+        "; gallons cannot be negative", "fuel", unit);
+      row.included = false;
+    } else if (gallons === 0) {
+      add(subject, "zero-gallons", "warning",
+        "zero gallons on the row; a receipt with no fuel supports " +
+        "nothing", "fuel", unit);
+    }
+    var missingFields = [];
+    receiptColumns.forEach(function (pair) {
+      if (fuelColumns.has(pair[0]) && !row[pair[0]])
+        missingFields.push(pair[1]);
+    });
+    if ((fuelColumns.has("price_per_gallon") ||
+         fuelColumns.has("total")) &&
+        !row.price_per_gallon && !row.total) {
+      missingFields.push("price");
+    }
+    if (missingFields.length) {
+      add(subject, "missing-receipt-field", "error",
+        "receipt is missing mandatory field(s): " +
+        missingFields.join(", "), "fuel", unit);
+    }
+    [["price_per_gallon", "price per gallon"], ["total", "total"]]
+    .forEach(function (pair) {
+      var value = parseNumber(row[pair[0]]);
+      if (row[pair[0]] && value === null) {
+        add(subject, "invalid-price", "error",
+          pair[1] + " " + pyRepr(row[pair[0]]) + " is not a number",
+          "fuel", unit);
+      } else if (value !== null && value < 0) {
+        add(subject, "negative-price", "error",
+          pair[1] + " is " + fmtNum(value, 2) +
+          "; a price cannot be negative", "fuel", unit);
+      }
+    });
+    if (row.price_value !== null && row.total_value !== null &&
+        gallons !== null && gallons > 0) {
+      var expected = row.price_value * gallons;
+      if (Math.abs(expected - row.total_value) > 1.0) {
+        add(subject, "price-total-mismatch", "warning",
+          "price " + fmtNum(row.price_value, 2) + " x " +
+          fmtNum(gallons) + " gallons is " + fmtNum(expected, 2) +
+          " but the total says " + fmtNum(row.total_value, 2),
+          "fuel", unit);
+      }
+    }
+    if (row.fuel_type && !KNOWN_FUEL_WORDS.some(function (word) {
+      return row.fuel_type.toLowerCase().indexOf(word) >= 0;
+    })) {
+      add(subject, "unknown-fuel-type", "warning",
+        "fuel type " + pyRepr(row.fuel_type) +
+        " is not a recognized fuel; check the receipt", "fuel", unit);
+    }
+    if (row.reefer) {
+      add(subject, "reefer-fuel", "warning",
+        "marked as reefer or auxiliary fuel; excluded from tractor " +
+        "gallons and MPG, keep it out of the tractor return",
+        "fuel", unit);
+    }
+    if (row.bulk) {
+      add(subject, "bulk-fuel", "warning",
+        "marked as bulk fuel; bulk and retail fuel need separate " +
+        "records, do not mix them in one export", "fuel", unit);
+    }
+    if (gallons !== null && gallons > opts.max_fill_gallons) {
+      if (Object.prototype.hasOwnProperty.call(CA_PROVINCES,
+          row.jurisdiction_value)) {
+        add(subject, "liters-suspected", "warning",
+          fmtNum(gallons) + " gallons in " + row.jurisdiction_value +
+          " is past the " + fmtNum(opts.max_fill_gallons, 0) +
+          " gallon single-fill limit; this looks like liters " +
+          "recorded as gallons (about " + fmtNum(gallons / 3.78541) +
+          " gallons if so)", "fuel", unit);
+      } else {
+        add(subject, "large-fill", "warning",
+          fmtNum(gallons) + " gallons in one fill is past the " +
+          fmtNum(opts.max_fill_gallons, 0) +
+          " gallon single-fill limit; check for a keying error or " +
+          "a bulk fill", "fuel", unit);
+      }
+    }
+    var key = JSON.stringify([row.unit_value.toLowerCase(), row.date,
+      gallons !== null ? fmtNum(gallons, 3) : row.gallons,
+      row.vendor.toLowerCase()]);
+    if (row.unit_value && row.date && row.vendor) {
+      if (seenFuel.has(key)) {
+        var first = seenFuel.get(key);
+        var note = "";
+        if (row.price_per_gallon !== first.price_per_gallon) {
+          note = "; the price differs from the first copy, so check " +
+            "which receipt is real";
+        }
+        add(subject, "duplicate-fuel-row", "error",
+          "same unit, date, gallons, and vendor as fuel row " +
+          first.line + note + "; later row excluded from totals",
+          "fuel", unit);
+        row.included = false;
+      } else {
+        seenFuel.set(key, row);
+      }
+    }
+  });
+
+  function includedMiles(rows) {
+    return rows.reduce(function (sum, r) {
+      return sum + (r.included ? pyOr0(r.miles_value) : 0);
+    }, 0);
+  }
+  function includedGallons(rows) {
+    return rows.reduce(function (sum, r) {
+      return sum + (r.included && !r.reefer
+        ? pyOr0(r.gallons_value) : 0);
+    }, 0);
+  }
+  var totalMiles = includedMiles(mileage);
+  var totalGallons = includedGallons(fuel);
+  var fleetMpg = totalGallons > 0 ? totalMiles / totalGallons : null;
+  if (fleetMpg !== null &&
+      (fleetMpg < opts.min_mpg || fleetMpg > opts.max_mpg)) {
+    add("fleet", "fleet-mpg-out-of-band", "error",
+      "fleet MPG is " + fmtNum(fleetMpg, 2) + " (" +
+      fmtNum(totalMiles, 0) + " miles / " + fmtNum(totalGallons) +
+      " gallons), outside the " + fmtNum(opts.min_mpg, 2) + " to " +
+      fmtNum(opts.max_mpg, 2) + " band; an auditor will ask why");
+  }
+
+  var unitSet = new Set();
+  mileage.concat(fuel).forEach(function (r) {
+    if (r.unit_value) unitSet.add(r.unit_value);
+  });
+  var units = sortedStrs(Array.from(unitSet));
+  var unitMpg = new Map();
+  units.forEach(function (unit) {
+    var miles = includedMiles(mileage.filter(function (r) {
+      return r.unit_value === unit;
+    }));
+    var gallons = includedGallons(fuel.filter(function (r) {
+      return r.unit_value === unit;
+    }));
+    if (miles > 0 && gallons === 0) {
+      add("unit " + unit, "miles-no-fuel", "error",
+        "unit drove " + fmtNum(miles, 0) + " miles with no tractor " +
+        "fuel in the period; bobtail, leased-on, and missing " +
+        "receipts all look like this", "fleet", unit);
+    }
+    if (gallons > 0 && miles === 0) {
+      add("unit " + unit, "fuel-no-miles", "error",
+        "unit bought " + fmtNum(gallons) + " tractor gallons with " +
+        "no miles in the period", "fleet", unit);
+    }
+    if (miles > 0 && gallons > 0) unitMpg.set(unit, miles / gallons);
+  });
+  sortedStrs(Array.from(unitMpg.keys())).forEach(function (unit) {
+    var mpg = unitMpg.get(unit);
+    if (mpg < opts.min_mpg || mpg > opts.max_mpg) {
+      add("unit " + unit, "unit-mpg-out-of-band", "warning",
+        "unit MPG is " + fmtNum(mpg, 2) + ", outside the " +
+        fmtNum(opts.min_mpg, 2) + " to " + fmtNum(opts.max_mpg, 2) +
+        " band", "fleet", unit);
+    }
+  });
+  if (unitMpg.size >= 3) {
+    var median = pyMedian(Array.from(unitMpg.values()));
+    if (median > 0) {
+      sortedStrs(Array.from(unitMpg.keys())).forEach(function (unit) {
+        var deviation = Math.abs(unitMpg.get(unit) - median) /
+          median * 100;
+        if (deviation > opts.mpg_outlier_pct) {
+          add("unit " + unit, "unit-mpg-outlier", "warning",
+            "unit MPG " + fmtNum(unitMpg.get(unit), 2) + " is " +
+            fmtNum(deviation, 0) + "% away from the fleet median " +
+            fmtNum(median, 2) + "; check for missing receipts or " +
+            "miles booked to the wrong unit", "fleet", unit);
+        }
+      });
+    }
+  }
+
+  var driven = new Set();
+  mileage.forEach(function (r) {
+    if (r.included &&
+        Object.prototype.hasOwnProperty.call(JURISDICTIONS,
+          r.jurisdiction_value) &&
+        pyOr0(r.miles_value) > 0) {
+      driven.add(r.jurisdiction_value);
+    }
+  });
+  var bought = new Map();
+  fuel.forEach(function (row) {
+    var code = row.jurisdiction_value;
+    if (row.included && !row.reefer &&
+        Object.prototype.hasOwnProperty.call(JURISDICTIONS, code)) {
+      bought.set(code, (bought.has(code) ? bought.get(code) : 0) +
+        pyOr0(row.gallons_value));
+    }
+  });
+  sortedStrs(Array.from(bought.keys())).forEach(function (code) {
+    if (bought.get(code) > 0 && !driven.has(code)) {
+      add("jurisdiction " + code, "fuel-jurisdiction-not-driven",
+        "note",
+        fmtNum(bought.get(code)) + " gallons bought in " + code +
+        " (" + JURISDICTIONS[code] + ") with no miles driven there; " +
+        "that is legal, fuel is credited where it is bought, just " +
+        "confirm the receipts are real");
+    }
+  });
+
+  if (quarter === null) {
+    var quarterSet = new Map();
+    mileage.concat(fuel).forEach(function (r) {
+      if (r.date_value) {
+        var q = { y: r.date_value.y,
+          q: Math.floor((r.date_value.m - 1) / 3) + 1 };
+        quarterSet.set(q.y * 10 + q.q, q);
+      }
+    });
+    if (quarterSet.size > 1) {
+      var labels = Array.from(quarterSet.values())
+        .sort(function (a, b) {
+          return a.y !== b.y ? a.y - b.y : a.q - b.q;
+        })
+        .map(quarterLabel);
+      add("fleet", "multiple-quarters", "warning",
+        "rows span " + quarterSet.size + " quarters (" +
+        labels.join(", ") + ") and no --quarter was given; IFTA " +
+        "returns are quarterly, so split the files or pass --quarter");
+    }
+  }
+
+  var loaded = mileage.reduce(function (sum, r) {
+    return sum + (r.included ? pyOr0(r.loaded_value) : 0);
+  }, 0);
+  var deadhead = mileage.reduce(function (sum, r) {
+    return sum + (r.included ? pyOr0(r.deadhead_value) : 0);
+  }, 0);
+  if (loaded > 0 && deadhead === 0 && totalMiles - loaded <= 0.5) {
+    add("fleet", "deadhead-possibly-omitted", "warning",
+      "total miles equal loaded miles and no deadhead miles " +
+      "appear; IFTA miles include empty miles, so check whether " +
+      "deadhead was left out (heuristic, not proof)");
+  } else if (mileageColumns.has("miles_type")) {
+    var types = new Set();
+    mileage.forEach(function (r) {
+      if (r.included && r.miles_type) types.add(r.miles_type.toLowerCase());
+    });
+    if (types.size && Array.from(types).every(function (t) {
+      return t === "loaded";
+    })) {
+      add("fleet", "deadhead-possibly-omitted", "warning",
+        "every mileage row is marked loaded and none deadhead or " +
+        "empty; IFTA miles include empty miles, so check whether " +
+        "deadhead was left out (heuristic, not proof)");
+    }
+  }
+  return findings;
+}
+function pyMedian(values) {
+  var sorted = values.slice().sort(function (a, b) { return a - b; });
+  var mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function riskLevel(score) {
+  if (score >= 20) return "HIGH";
+  if (score >= 6) return "MEDIUM";
+  return "LOW";
+}
+function trackedSum(rows, pick) {
+  // Python sum starting from int 0: the result stays an int, and
+  // JSON prints 0 not 0.0, when no nonzero float was added.
+  var value = 0, isFloat = false;
+  rows.forEach(function (r) {
+    var term = pick(r);
+    if (term !== 0) isFloat = true;
+    value += term;
+  });
+  return { value: value, isFloat: isFloat };
+}
+function summarize(mileage, fuel, findings, opts) {
+  var errors = findings.filter(function (f) {
+    return f.severity === "error";
+  });
+  var warnings = findings.filter(function (f) {
+    return f.severity === "warning";
+  });
+  var notes = findings.filter(function (f) {
+    return f.severity === "note";
+  });
+  var totalMilesT = trackedSum(mileage, function (r) {
+    return r.included ? pyOr0(r.miles_value) : 0;
+  });
+  var tractorT = trackedSum(fuel, function (r) {
+    return r.included && !r.reefer ? pyOr0(r.gallons_value) : 0;
+  });
+  var reeferT = trackedSum(fuel, function (r) {
+    return r.included && r.reefer ? pyOr0(r.gallons_value) : 0;
+  });
+  var totalMiles = totalMilesT.value;
+  var tractorGallons = tractorT.value;
+  var fleetMpg = tractorGallons > 0
+    ? pyRound(totalMiles / tractorGallons, 2) : null;
+
+  var perJurisdiction = new Map();
+  function jurisdictionEntry(code) {
+    if (!perJurisdiction.has(code)) {
+      perJurisdiction.set(code, { jurisdiction: code,
+        name: JURISDICTIONS[code], ifta: !NON_IFTA[code],
+        miles: 0.0, gallons: 0.0 });
+    }
+    return perJurisdiction.get(code);
+  }
+  mileage.forEach(function (row) {
+    var code = row.jurisdiction_value;
+    if (row.included &&
+        Object.prototype.hasOwnProperty.call(JURISDICTIONS, code)) {
+      jurisdictionEntry(code).miles += pyOr0(row.miles_value);
+    }
+  });
+  fuel.forEach(function (row) {
+    var code = row.jurisdiction_value;
+    if (row.included && !row.reefer &&
+        Object.prototype.hasOwnProperty.call(JURISDICTIONS, code)) {
+      jurisdictionEntry(code).gallons += pyOr0(row.gallons_value);
+    }
+  });
+  var jurisdictionTable = sortedStrs(Array.from(perJurisdiction.keys()))
+    .map(function (code) {
+      var entry = perJurisdiction.get(code);
+      return { jurisdiction: code, name: entry.name, ifta: entry.ifta,
+        miles: pyRound(entry.miles, 1),
+        gallons: pyRound(entry.gallons, 1),
+        miles_share_pct: totalMiles > 0
+          ? pyRound(entry.miles / totalMiles * 100, 1) : 0.0 };
+    });
+
+  var byUnitCounts = new Map();
+  findings.forEach(function (finding) {
+    if (finding.unit) {
+      if (!byUnitCounts.has(finding.unit))
+        byUnitCounts.set(finding.unit, [0, 0, 0]);
+      var index = { error: 0, warning: 1, note: 2 }[finding.severity];
+      byUnitCounts.get(finding.unit)[index]++;
+    }
+  });
+  var unitSet = new Set();
+  mileage.concat(fuel).forEach(function (r) {
+    if (r.unit_value) unitSet.add(r.unit_value);
+  });
+  var units = sortedStrs(Array.from(unitSet));
+  var perUnit = units.map(function (unit) {
+    var milesT = trackedSum(mileage, function (r) {
+      return r.included && r.unit_value === unit
+        ? pyOr0(r.miles_value) : 0;
+    });
+    var gallonsT = trackedSum(fuel, function (r) {
+      return r.included && !r.reefer && r.unit_value === unit
+        ? pyOr0(r.gallons_value) : 0;
+    });
+    var counts = byUnitCounts.get(unit) || [0, 0, 0];
+    var score = 10 * counts[0] + 3 * counts[1];
+    return { unit: unit,
+      miles: pyRound(milesT.value, 1), milesIsFloat: milesT.isFloat,
+      gallons: pyRound(gallonsT.value, 1),
+      gallonsIsFloat: gallonsT.isFloat,
+      mpg: gallonsT.value > 0 && milesT.value > 0
+        ? pyRound(milesT.value / gallonsT.value, 2) : null,
+      errors: counts[0], warnings: counts[1], score: score,
+      risk: riskLevel(score) };
+  });
+  perUnit.sort(function (a, b) {
+    if (a.score !== b.score) return b.score - a.score;
+    return cmpPyStr(a.unit, b.unit);
+  });
+  var unitMpgs = perUnit.filter(function (e) { return e.mpg !== null; })
+    .map(function (e) { return e.mpg; });
+  var denom = Math.max(mileage.length + fuel.length, 1);
+  var health = Math.max(0,
+    100 - Math.floor((100 * errors.length + 20 * warnings.length) / denom));
+  var codeCounts = new Map();
+  findings.forEach(function (f) {
+    codeCounts.set(f.code, (codeCounts.get(f.code) || 0) + 1);
+  });
+  var findingsByCode = Array.from(codeCounts.entries())
+    .sort(function (a, b) { return b[1] - a[1]; });
+  return {
+    quarter: opts.quarter ? quarterLabel(opts.quarter) : null,
+    mileage_rows: mileage.length,
+    fuel_rows: fuel.length,
+    units: units.length,
+    jurisdictions: jurisdictionTable.length,
+    total_miles: pyRound(totalMiles, 1),
+    total_miles_is_float: totalMilesT.isFloat,
+    tractor_gallons: pyRound(tractorGallons, 1),
+    tractor_gallons_is_float: tractorT.isFloat,
+    reefer_gallons: pyRound(reeferT.value, 1),
+    reefer_gallons_is_float: reeferT.isFloat,
+    fleet_mpg: fleetMpg,
+    median_unit_mpg: unitMpgs.length
+      ? pyRound(pyMedian(unitMpgs), 2) : null,
+    findings: findings.length,
+    errors: errors.length,
+    warnings: warnings.length,
+    notes: notes.length,
+    health_score: health,
+    findings_by_code: findingsByCode,
+    per_jurisdiction: jurisdictionTable,
+    per_unit: perUnit
+  };
+}
+function auditTexts(mileageText, fuelText, opts) {
+  var mileage = parseMileageText(mileageText);
+  var fuel = parseFuelText(fuelText);
+  var findings = mileage.findings.concat(fuel.findings,
+    audit(mileage.rows, fuel.rows, opts, mileage.columns, fuel.columns));
+  return { summary: summarize(mileage.rows, fuel.rows, findings, opts),
+    findings: findings };
+}
+function renderText(summary, findings, opts) {
+  var lines = [];
+  lines.push("ifta-fuel-doctor " + VERSION);
+  lines.push("Mileage rows: " + summary.mileage_rows +
+    "  Fuel rows: " + summary.fuel_rows + "  Units: " + summary.units +
+    "  Jurisdictions: " + summary.jurisdictions);
+  lines.push("Quarter: " + (summary.quarter || "not specified") +
+    "  MPG band: " + fmtNum(opts.min_mpg, 2) + " to " +
+    fmtNum(opts.max_mpg, 2) + "  Odometer gap limit: " +
+    fmtNum(opts.gap_miles) + " miles");
+  lines.push("Total miles: " + fmtNum(summary.total_miles, 0) +
+    "  Tractor gallons: " + fmtNum(summary.tractor_gallons) +
+    "  Reefer gallons excluded: " + fmtNum(summary.reefer_gallons));
+  lines.push("Fleet MPG: " + fmtNum(summary.fleet_mpg, 2) +
+    "  Median unit MPG: " + fmtNum(summary.median_unit_mpg, 2));
+  lines.push("Health score: " + summary.health_score + "/100");
+  lines.push("Errors: " + summary.errors + "  Warnings: " +
+    summary.warnings + "  Notes: " + summary.notes);
+  lines.push("");
+  lines.push("Per-jurisdiction summary (for the quarterly return):");
+  lines.push(padRightCp("code", 6) + " " + padRightCp("jurisdiction", 24) +
+    " " + padLeftCp("miles", 10) + " " + padLeftCp("gallons", 10) +
+    " " + padLeftCp("mile %", 8));
+  summary.per_jurisdiction.forEach(function (entry) {
+    var name = entry.name + (entry.ifta ? "" : " (non-IFTA)");
+    lines.push(padRightCp(entry.jurisdiction, 6) + " " +
+      padRightCp(truncCp(name, 24), 24) + " " +
+      padLeftCp(fmtNum(entry.miles, 0), 10) + " " +
+      padLeftCp(fmtNum(entry.gallons), 10) + " " +
+      padLeftCp(fmtNum(entry.miles_share_pct), 8));
+  });
+  lines.push("");
+  lines.push("Per-unit health table (riskiest first):");
+  lines.push(padRightCp("unit", 10) + " " + padLeftCp("miles", 10) +
+    " " + padLeftCp("gallons", 10) + " " + padLeftCp("mpg", 7) +
+    " " + padLeftCp("errors", 6) + " " + padLeftCp("warnings", 8) +
+    " " + padLeftCp("score", 5) + " " + padRightCp("risk", 6));
+  summary.per_unit.forEach(function (entry) {
+    lines.push(padRightCp(truncCp(entry.unit, 10), 10) + " " +
+      padLeftCp(fmtNum(entry.miles, 0), 10) + " " +
+      padLeftCp(fmtNum(entry.gallons), 10) + " " +
+      padLeftCp(fmtNum(entry.mpg, 2), 7) + " " +
+      padLeftCp(String(entry.errors), 6) + " " +
+      padLeftCp(String(entry.warnings), 8) + " " +
+      padLeftCp(String(entry.score), 5) + " " +
+      padRightCp(entry.risk, 6));
+  });
+  if (findings.length) {
+    lines.push("");
+    lines.push("Findings by code:");
+    summary.findings_by_code.forEach(function (pair) {
+      lines.push("  " + pair[0] + " x" + pair[1]);
+    });
+    lines.push("");
+    lines.push("Findings:");
+    var grouped = new Map();
+    findings.forEach(function (item) {
+      var key = item.severity + "\u0000" + item.code;
+      if (!grouped.has(key)) {
+        grouped.set(key, { severity: item.severity, code: item.code,
+          group: [] });
+      }
+      grouped.get(key).group.push(item);
+    });
+    var order = { error: 0, warning: 1, note: 2 };
+    Array.from(grouped.values()).sort(function (a, b) {
+      if (order[a.severity] !== order[b.severity])
+        return order[a.severity] - order[b.severity];
+      if (a.group.length !== b.group.length)
+        return b.group.length - a.group.length;
+      return cmpPyStr(a.code, b.code);
+    }).forEach(function (entry) {
+      lines.push("[" + entry.severity.toUpperCase() + "] " +
+        entry.code + " x" + entry.group.length);
+      var shown = opts.verbose ? entry.group
+        : entry.group.slice(0, opts.max_examples);
+      shown.forEach(function (item) {
+        lines.push("  " + item.subject + ": " + item.message);
+      });
+      if (entry.group.length > shown.length) {
+        lines.push("  ... and " + (entry.group.length - shown.length) +
+          " more (use --verbose)");
+      }
+    });
+  } else {
+    lines.push("");
+    lines.push("No findings. These records are clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function jsonNumber(value, isFloat) {
+  return isFloat ? pyFloatRaw(value) : value;
+}
+function renderJson(summary, findings) {
+  var byCode = {};
+  summary.findings_by_code.forEach(function (pair) {
+    byCode[pair[0]] = pair[1];
+  });
+  var report = {
+    tool: "ifta-fuel-doctor",
+    version: VERSION,
+    summary: {
+      quarter: summary.quarter,
+      mileage_rows: summary.mileage_rows,
+      fuel_rows: summary.fuel_rows,
+      units: summary.units,
+      jurisdictions: summary.jurisdictions,
+      total_miles: jsonNumber(summary.total_miles,
+        summary.total_miles_is_float),
+      tractor_gallons: jsonNumber(summary.tractor_gallons,
+        summary.tractor_gallons_is_float),
+      reefer_gallons: jsonNumber(summary.reefer_gallons,
+        summary.reefer_gallons_is_float),
+      fleet_mpg: summary.fleet_mpg === null ? null
+        : pyFloatRaw(summary.fleet_mpg),
+      median_unit_mpg: summary.median_unit_mpg === null ? null
+        : pyFloatRaw(summary.median_unit_mpg),
+      findings: summary.findings,
+      errors: summary.errors,
+      warnings: summary.warnings,
+      notes: summary.notes,
+      health_score: summary.health_score,
+      findings_by_code: byCode,
+      per_jurisdiction: summary.per_jurisdiction.map(function (e) {
+        return { jurisdiction: e.jurisdiction, name: e.name,
+          ifta: e.ifta, miles: pyFloatRaw(e.miles),
+          gallons: pyFloatRaw(e.gallons),
+          miles_share_pct: pyFloatRaw(e.miles_share_pct) };
+      }),
+      per_unit: summary.per_unit.map(function (e) {
+        return { unit: e.unit,
+          miles: jsonNumber(e.miles, e.milesIsFloat),
+          gallons: jsonNumber(e.gallons, e.gallonsIsFloat),
+          mpg: e.mpg === null ? null : pyFloatRaw(e.mpg),
+          errors: e.errors, warnings: e.warnings, score: e.score,
+          risk: e.risk };
+      })
+    },
+    findings: findings.map(function (item) {
+      return { subject: item.subject, code: item.code,
+        severity: item.severity, source: item.source,
+        message: item.message };
+    })
+  };
+  return pyJson(report, 0) + "\n";
+}
+// window.runTool(mileageText, options): mileageText is the mileage CSV.
+// options.fuelText is the fuel CSV text (the second CLI file).
+// options.quarter, minMpg, maxMpg, gapMiles, mpgOutlierPct,
+// maxFillGallons, maxExamples, verbose and json mirror the CLI flags
+// --quarter, --min-mpg, --max-mpg, --gap-miles, --mpg-outlier-pct,
+// --max-fill-gallons, --max-examples, --verbose and --json. Snake case
+// and kebab case spellings of the option names are also accepted, as
+// are options.fuel and options.secondText for the fuel CSV, and
+// options.format "json" for --json. An empty string option means the
+// CLI default, as a blank form field does. Fatal errors return a
+// string starting with "ERROR: ".
+window.runTool = function (inputText, options) {
+  if (typeof options === "string") options = { fuelText: options };
+  options = options || {};
+  try {
+    function pick(names) {
+      for (var i = 0; i < names.length; i++) {
+        if (options[names[i]] !== undefined) return options[names[i]];
+      }
+      return undefined;
+    }
+    var floatSpecs = [
+      [["minMpg", "min_mpg", "min-mpg"], "--min-mpg", 4.0, "min_mpg"],
+      [["maxMpg", "max_mpg", "max-mpg"], "--max-mpg", 12.0, "max_mpg"],
+      [["gapMiles", "gap_miles", "gap-miles"], "--gap-miles", 10.0,
+       "gap_miles"],
+      [["mpgOutlierPct", "mpg_outlier_pct", "mpg-outlier-pct"],
+       "--mpg-outlier-pct", 25.0, "mpg_outlier_pct"],
+      [["maxFillGallons", "max_fill_gallons", "max-fill-gallons"],
+       "--max-fill-gallons", 300.0, "max_fill_gallons"]
+    ];
+    var opts = defaultOpts();
+    for (var i = 0; i < floatSpecs.length; i++) {
+      var raw = pick(floatSpecs[i][0]);
+      if (raw === undefined || raw === null || String(raw) === "") {
+        opts[floatSpecs[i][3]] = floatSpecs[i][2];
+      } else {
+        var value = pyFloatValue(String(raw));
+        if (value === null) {
+          return "ERROR: argument " + floatSpecs[i][1] +
+            ": invalid float value: " + pyRepr(String(raw)) + "\n";
+        }
+        opts[floatSpecs[i][3]] = value;
+      }
+    }
+    var rawMax = pick(["maxExamples", "max_examples", "max-examples"]);
+    if (rawMax === undefined || rawMax === null ||
+        String(rawMax) === "") {
+      opts.max_examples = 5;
+    } else {
+      var maxValue = pyIntValue(String(rawMax));
+      if (maxValue === null) {
+        return "ERROR: argument --max-examples: invalid int value: " +
+          pyRepr(String(rawMax)) + "\n";
+      }
+      opts.max_examples = maxValue;
+    }
+    var checks = [["--min-mpg", opts.min_mpg],
+      ["--max-mpg", opts.max_mpg], ["--gap-miles", opts.gap_miles],
+      ["--mpg-outlier-pct", opts.mpg_outlier_pct],
+      ["--max-fill-gallons", opts.max_fill_gallons],
+      ["--max-examples", opts.max_examples]];
+    for (var c = 0; c < checks.length; c++) {
+      if (checks[c][1] < 0)
+        return "ERROR: " + checks[c][0] + " must be at least 0\n";
+    }
+    if (opts.min_mpg >= opts.max_mpg)
+      return "ERROR: --min-mpg must be under --max-mpg\n";
+    var rawQuarter = pick(["quarter"]);
+    if (rawQuarter === undefined || rawQuarter === null ||
+        String(rawQuarter) === "") {
+      opts.quarter = null;
+    } else {
+      opts.quarter = parseQuarter(String(rawQuarter));
+      if (opts.quarter === null) {
+        return "ERROR: --quarter " + pyRepr(String(rawQuarter)) +
+          " is not a quarter such as 2026Q4\n";
+      }
+    }
+    opts.verbose = !!pick(["verbose"]);
+    var mileageText = inputText === undefined || inputText === null
+      ? "" : String(inputText);
+    var fuelRaw = pick(["fuelText", "fuel", "secondText"]);
+    var fuelText = fuelRaw === undefined || fuelRaw === null
+      ? "" : String(fuelRaw);
+    var result = auditTexts(mileageText, fuelText, opts);
+    if (pick(["json"]) || pick(["format"]) === "json")
+      return renderJson(result.summary, result.findings);
+    return renderText(result.summary, result.findings, opts);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+</script>
+<script>
+var SAMPLE_MILEAGE = "date,unit,jurisdiction,miles,odometer_start,odometer_end,loaded_miles\n2026-10-05,101,TX,650,100000,100650,650\n2026-10-06,101,OK,520,100700,101220,520\n2026-10-07,101,XX,300,101220,101520,300\n2026-10-05,102,TX,600,200000,200600,600\n2026-10-06,102,NM,-50,200600,200550,-50\n2026-10-08,103,KS,900,300000,300900,900\n2026-09-30,104,TX,400,400000,400400,400\n2026-10-09,105,AK,200,500000,500200,200\n2026-10-09,,TX,100,600000,600100,100\n2026-10-10,106,TX,0,700000,700000,0\n2026-10-11,106,TX,abc,700000,700100,\n2026-10-05,101,TX,650,100000,100650,650\n";
+var SAMPLE_FUEL = "date,unit,jurisdiction,gallons,fuel_type,price_per_gallon,total,vendor,vendor_location,purchaser,note\n2026-10-05,101,TX,100,diesel,3.50,350.00,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Amir Hussain,\n2026-10-06,101,OK,80,diesel,3.60,288.00,Loves Travel Stop,\"800 I-35, Oklahoma City, OK\",Amir Hussain,\n2026-10-05,101,TX,100,diesel,3.99,399.00,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Amir Hussain,\n2026-10-05,102,TX,250,diesel,3.50,875.00,Pilot Travel Center,,,\n2026-10-09,105,AK,30,diesel,4.10,123.00,Anchorage Fuel,\"10 Northern Lights Blvd, Anchorage, AK\",Omar Ali,\n2026-10-10,106,TX,50,diesel,3.50,175.00,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Sara Khan,\n2026-10-11,107,ON,400,diesel,1.45,580.00,ONroute,\"Highway 401, Toronto, ON\",Omar Ali,\n2026-10-12,108,TX,40,reefer diesel,3.50,140.00,TA Travel Center,\"900 I-20, Fort Worth, TX\",Sara Khan,reefer tank\n2026-10-13,109,TX,60,mystery juice,3.00,180.00,Bulk Depot,\"55 Industrial Rd, Houston, TX\",Amir Hussain,bulk tank\n2026-09-29,110,TX,70,diesel,3.50,245.00,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Amir Hussain,\n2026-10-14,111,,45,diesel,3.50,157.50,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Amir Hussain,\n2026-10-15,112,TX,,diesel,3.50,,Pilot Travel Center,\"1200 I-35, Dallas, TX\",Amir Hussain,\n";
+var inputEl = document.getElementById("input");
+var input2El = document.getElementById("input2");
+var outEl = document.getElementById("out");
+var quarterEl = document.getElementById("opt-quarter");
+var minMpgEl = document.getElementById("opt-min-mpg");
+var maxMpgEl = document.getElementById("opt-max-mpg");
+var gapEl = document.getElementById("opt-gap");
+var outlierEl = document.getElementById("opt-outlier");
+var maxFillEl = document.getElementById("opt-max-fill");
+var maxEl = document.getElementById("opt-max");
+var formatEl = document.getElementById("opt-format");
+var verboseEl = document.getElementById("opt-verbose");
+var lastReport = "";
+function bindFile(id, target) {
+  document.getElementById(id).addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      target.value = String(reader.result || "");
+    };
+    reader.readAsText(f);
+  });
+}
+bindFile("file", inputEl);
+bindFile("file2", input2El);
+function runNow() {
+  var options = {
+    fuelText: input2El.value,
+    quarter: quarterEl.value,
+    minMpg: minMpgEl.value,
+    maxMpg: maxMpgEl.value,
+    gapMiles: gapEl.value,
+    mpgOutlierPct: outlierEl.value,
+    maxFillGallons: maxFillEl.value,
+    maxExamples: maxEl.value,
+    format: formatEl.value,
+    verbose: verboseEl.checked
+  };
+  try {
+    lastReport = window.runTool(inputEl.value, options);
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+function loadSample() {
+  inputEl.value = SAMPLE_MILEAGE;
+  input2El.value = SAMPLE_FUEL;
+  quarterEl.value = "2026Q4";
+  minMpgEl.value = "4";
+  maxMpgEl.value = "12";
+  gapEl.value = "10";
+  outlierEl.value = "25";
+  maxFillEl.value = "300";
+  maxEl.value = "5";
+  formatEl.value = "text";
+  verboseEl.checked = false;
+}
+document.getElementById("sample").addEventListener("click", function () {
+  loadSample();
+  runNow();
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = formatEl.value === "json"
+    ? "ifta-fuel-report.json" : "ifta-fuel-report.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+loadSample();
+runNow();
+</script>
+</body>
+</html>
