@@ -751,6 +751,17 @@ class TestSamples(unittest.TestCase):
                       text)
         self.assertIn("Health score: 100/100", text)
 
+    def test_messy_sample_names_riskiest_unit(self):
+        _, text = self.run_sample("mileage.csv",
+                                  "fuel.csv")
+        self.assertIn("Riskiest unit: 102 (score 36, HIGH)",
+                      text)
+
+    def test_clean_sample_omits_riskiest_unit(self):
+        _, text = self.run_sample("clean-mileage.csv",
+                                  "clean-fuel.csv")
+        self.assertNotIn("Riskiest unit:", text)
+
     def test_clean_sample_strict(self):
         code, _ = self.run_sample("clean-mileage.csv",
                                   "clean-fuel.csv",
