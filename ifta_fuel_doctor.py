@@ -330,6 +330,7 @@ def default_opts():
     """Return the default audit options."""
     return {
         "quarter": None,
+        "as_of": None,
         "min_mpg": DEFAULT_MIN_MPG,
         "max_mpg": DEFAULT_MAX_MPG,
         "gap_miles": DEFAULT_GAP_MILES,
@@ -480,6 +481,7 @@ def audit(mileage, fuel, opts, mileage_columns,
 
     quarter = opts["quarter"]
     bounds = quarter_bounds(quarter) if quarter else None
+    as_of = opts.get("as_of")
 
     def check_common(row, source):
         """Date, unit, jurisdiction, quarter checks."""
@@ -505,6 +507,12 @@ def audit(mileage, fuel, opts, mileage_columns,
                    bounds[1].isoformat()),
                 source, unit)
             row["included"] = False
+        if as_of is not None and row["date_value"] is not None \
+                and row["date_value"] > as_of:
+            add(subject, "future-date", "warning",
+                "date %s is after --as-of %s"
+                % (row["date_value"].isoformat(), as_of.isoformat()),
+                source, unit)
         if not row["unit_value"]:
             add(subject, "missing-unit", "error",
                 "no unit number on the row", source, unit)
@@ -1243,6 +1251,10 @@ def build_parser():
              "rows outside it are errors and are "
              "excluded from totals")
     parser.add_argument(
+        "--as-of", metavar="DATE",
+        help="warn on trips and fuel purchases after "
+             "this date (for example 2026-12-14)")
+    parser.add_argument(
         "--min-mpg", type=float,
         default=DEFAULT_MIN_MPG,
         help="flag fleet MPG under this (default: 4.0)")
@@ -1324,6 +1336,11 @@ def main(argv=None):
                   "such as 2026Q4" % args.quarter,
                   file=sys.stderr)
             return 2
+    as_of = parse_date(args.as_of)
+    if args.as_of is not None and as_of is None:
+        print("error: --as-of %r is not a readable date "
+              "(use YYYY-MM-DD)" % args.as_of, file=sys.stderr)
+        return 2
     if args.mileage_csv == "-" and args.fuel_csv == "-":
         print("error: only one CSV can come from stdin",
               file=sys.stderr)
@@ -1331,6 +1348,7 @@ def main(argv=None):
     opts = default_opts()
     opts.update({
         "quarter": quarter,
+        "as_of": as_of,
         "min_mpg": args.min_mpg,
         "max_mpg": args.max_mpg,
         "gap_miles": args.gap_miles,

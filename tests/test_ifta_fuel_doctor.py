@@ -833,6 +833,38 @@ class TestCli(unittest.TestCase):
                                 "/nope/f.csv"])
         self.assertEqual(code, 2)
 
+    def test_as_of_warns_only_after_cutoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mpath, fpath = self.write_pair(tmp)
+            with open(mpath, "w") as handle:
+                handle.write(M_HEADER + "\n" + mrow(date="2026-12-14") + "\n")
+            with open(fpath, "w") as handle:
+                handle.write(F_HEADER + "\n" + frow(date="2026-12-15") + "\n")
+            for args, sources in [
+                    ([], []),
+                    (["--as-of", "2026-12-14"], ["fuel"]),
+                    (["--as-of", "2026-12-13"], ["fuel", "mileage"])]:
+                with self.subTest(args=args):
+                    out = io.StringIO()
+                    with redirect_stdout(out):
+                        code = doctor.main([mpath, fpath, "--json"] + args)
+                    self.assertEqual(code, 0)
+                    report = json.loads(out.getvalue())
+                    self.assertEqual(report["summary"]["fleet_mpg"], 6.5)
+                    self.assertCountEqual(
+                        [(f["source"], f["code"], f["severity"])
+                         for f in report["findings"]],
+                        [(s, "future-date", "warning") for s in sources])
+
+    def test_bad_as_of_exit_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mpath, fpath = self.write_pair(tmp)
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = doctor.main([mpath, fpath, "--as-of", "2026-02-30"])
+            self.assertEqual(code, 2)
+            self.assertIn("--as-of", err.getvalue())
+
     def test_bad_quarter_exit_2(self):
         with tempfile.TemporaryDirectory() as tmp:
             mpath, fpath = self.write_pair(tmp)

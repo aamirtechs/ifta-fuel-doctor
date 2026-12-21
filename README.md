@@ -98,6 +98,7 @@ or numbers that cannot both be true:
 | `odometer-overlap` | error | A unit's next odometer start is before its previous end; miles may be double counted. |
 | `odometer-end-before-start` | error | Odometer end before start, and not a plausible rollover. |
 | `outside-quarter` | error | Row date outside the `--quarter` given; excluded from totals. |
+| `future-date` | warning | Mileage or fuel date after `--as-of`. This warning does not exclude the row from totals. |
 | `invalid-jurisdiction` | error | Jurisdiction is not a US state or Canadian province code. |
 | `missing-jurisdiction` | error | No jurisdiction on the row. |
 | `missing-unit`, `missing-date`, `invalid-date` | error | No unit, no date, or an unreadable date. |
@@ -164,7 +165,11 @@ python3 ifta_fuel_doctor.py mileage.csv fuel.csv --quarter 2026Q4 --json --out r
 python3 ifta_fuel_doctor.py mileage.csv fuel.csv --min-mpg 5 --max-mpg 10
 ```
 
-Flags: `--quarter 2026Q4` (also `2026-Q4`),
+Use `--as-of 2026-12-14` to flag trips or fuel purchases
+dated December 15 or later. December 14 itself passes.
+Without this flag, the tool does not check for future dates.
+
+Flags: `--quarter 2026Q4` (also `2026-Q4`), `--as-of YYYY-MM-DD`,
 `--min-mpg`, `--max-mpg`, `--gap-miles`,
 `--mpg-outlier-pct`, `--max-fill-gallons`, `--json`,
 `--check`, `--strict`, `--fail-on error|warning|never`,
@@ -174,7 +179,7 @@ Exit codes: 0 when no error is found (warnings fail
 only with `--strict` or `--fail-on warning`; notes
 never fail), 1 when the gate trips, 2 for a usage
 error such as a missing file, a missing required
-column, or a bad `--quarter` value.
+column, or a bad `--quarter` or `--as-of` value.
 
 ## Sample output
 
@@ -416,7 +421,7 @@ https://www.fleetworks.ai/resources/ifta-reporting-guide
 python3 -m unittest discover -s tests
 ```
 
-111 tests cover every check, the boundary cases
+115 tests cover every check, the boundary cases
 above, the three sample pairs, and the CLI exit
 codes. Zero dependencies, Python 3.9 or newer.
 
