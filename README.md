@@ -160,6 +160,9 @@ python3 ifta_fuel_doctor.py samples/warnings-only-mileage.csv samples/warnings-o
 # JSON for a script, report to a file
 python3 ifta_fuel_doctor.py mileage.csv fuel.csv --quarter 2026Q4 --json --out report.json
 
+# Export all findings alongside the normal report
+python3 ifta_fuel_doctor.py mileage.csv fuel.csv --quarter 2026Q4 --findings-out findings.csv
+
 # Tighter MPG band for a fleet that knows its trucks
 python3 ifta_fuel_doctor.py mileage.csv fuel.csv --min-mpg 5 --max-mpg 10
 ```
@@ -168,7 +171,12 @@ Flags: `--quarter 2026Q4` (also `2026-Q4`),
 `--min-mpg`, `--max-mpg`, `--gap-miles`,
 `--mpg-outlier-pct`, `--max-fill-gallons`, `--json`,
 `--check`, `--strict`, `--fail-on error|warning|never`,
-`--verbose`, `--max-examples`, `--out`, `--version`.
+`--verbose`, `--max-examples`, `--out`, `--findings-out`, `--version`.
+
+`--findings-out` writes a separate UTF-8 CSV with columns
+`severity,code,source,subject,message` in text report order.
+It includes every error, warning and note regardless of
+`--max-examples`. A clean audit writes only the header.
 
 Exit codes: 0 when no error is found (warnings fail
 only with `--strict` or `--fail-on warning`; notes

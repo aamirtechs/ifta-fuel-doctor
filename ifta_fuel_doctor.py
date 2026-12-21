@@ -64,6 +64,7 @@ import statistics
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime
+from pathlib import Path
 
 __version__ = "1.0.0"
 VERSION = __version__
@@ -1106,6 +1107,27 @@ def audit_texts(mileage_text, fuel_text, opts=None):
         findings
 
 
+def finding_groups(findings):
+    """Order by severity, then frequency and code, preserving ties."""
+    grouped = defaultdict(list)
+    for item in findings:
+        grouped[(item.severity, item.code)].append(item)
+    order = {"error": 0, "warning": 1, "note": 2}
+    return sorted(grouped.items(),
+                  key=lambda kv: (order[kv[0][0]],
+                                  -len(kv[1]), kv[0][1]))
+
+
+def write_findings_csv(path, findings):
+    """Export all findings, including examples hidden in the text report."""
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=[
+            "severity", "code", "source", "subject", "message"])
+        writer.writeheader()
+        for _, group in finding_groups(findings):
+            writer.writerows(item.as_dict() for item in group)
+
+
 def render_text(summary, findings, opts):
     """Render the text report."""
     lines = []
@@ -1183,14 +1205,7 @@ def render_text(summary, findings, opts):
             lines.append("  %s x%d" % (code, count))
         lines.append("")
         lines.append("Findings:")
-        grouped = defaultdict(list)
-        for item in findings:
-            grouped[(item.severity, item.code)].append(item)
-        order = {"error": 0, "warning": 1, "note": 2}
-        for (severity, code), group in sorted(
-                grouped.items(),
-                key=lambda kv: (order[kv[0][0]],
-                                -len(kv[1]), kv[0][1])):
+        for (severity, code), group in finding_groups(findings):
             lines.append("[%s] %s x%d"
                          % (severity.upper(), code,
                             len(group)))
@@ -1291,6 +1306,8 @@ def build_parser():
              "report (default: 5)")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
+    parser.add_argument("--findings-out", metavar="CSV",
+                        help="also write every finding to a CSV file")
     parser.add_argument("--version", action="version",
                         version="ifta-fuel-doctor "
                                 + VERSION)
@@ -1347,6 +1364,25 @@ def main(argv=None):
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2
+    if args.findings_out is not None:
+        try:
+            dest = Path(args.findings_out)
+            paths = [p for p in (args.mileage_csv, args.fuel_csv) if p != "-"]
+            if args.out is not None:
+                paths.append(args.out)
+            for other in paths:
+                path = Path(other)
+                if (dest.resolve() == path.resolve() or
+                        (dest.exists() and path.exists()
+                         and dest.samefile(path))):
+                    print("error: --findings-out must differ from "
+                          "input and report paths", file=sys.stderr)
+                    return 2
+            write_findings_csv(dest, findings)
+        except OSError as exc:
+            print("error: cannot write %s: %s"
+                  % (args.findings_out, exc), file=sys.stderr)
+            return 2
     if args.json:
         report = render_json(summary, findings)
     else:
