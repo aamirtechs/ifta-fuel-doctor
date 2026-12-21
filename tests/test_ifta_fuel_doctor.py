@@ -1,5 +1,6 @@
 """Tests for ifta_fuel_doctor."""
 
+import csv
 import io
 import json
 import os
@@ -734,6 +735,47 @@ class TestSamples(unittest.TestCase):
                 "--quarter", "2026Q4"] + list(extra))
         return code, out.getvalue()
 
+    def test_findings_csv_includes_every_example_in_report_order(self):
+        baseline = self.run_sample("mileage.csv", "fuel.csv",
+                                   "--max-examples", "0")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "findings.csv")
+            result = self.run_sample("mileage.csv", "fuel.csv",
+                                     "--max-examples", "0",
+                                     "--findings-out", path)
+            self.assertEqual(result, baseline)
+            with open(path, newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+        self.assertEqual([r["severity"] for r in rows],
+                         ["error"] * 18 + ["warning"] * 11 + ["note"])
+        _, verbose = self.run_sample("mileage.csv", "fuel.csv",
+                                     "--verbose")
+        details = verbose.split("\nFindings:\n")[1].splitlines()
+        self.assertEqual(["  %(subject)s: %(message)s" % r for r in rows],
+                         [s for s in details if s.startswith("  ")])
+
+    def test_clean_findings_csv_has_only_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "findings.csv")
+            code, report = self.run_sample(
+                "clean-mileage.csv", "clean-fuel.csv",
+                "--json", "--findings-out", path)
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(report)["findings"], [])
+            with open(path, newline="", encoding="utf-8") as handle:
+                self.assertEqual(list(csv.reader(handle)), [
+                    ["severity", "code", "source", "subject", "message"]])
+
+    def test_findings_csv_cannot_replace_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "report.csv")
+            with redirect_stderr(io.StringIO()):
+                code, _ = self.run_sample(
+                    "mileage.csv", "fuel.csv", "--out", path,
+                    "--findings-out", path)
+            self.assertEqual(code, 2)
+            self.assertFalse(os.path.exists(path))
+
     def test_messy_sample(self):
         code, text = self.run_sample("mileage.csv",
                                      "fuel.csv")
@@ -791,6 +833,17 @@ class TestSamples(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
+    def test_findings_csv_cannot_overwrite_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mpath, fpath = self.write_pair(tmp)
+            with open(mpath, "rb") as handle:
+                original = handle.read()
+            with redirect_stderr(io.StringIO()):
+                code = doctor.main([mpath, fpath, "--findings-out", mpath])
+            self.assertEqual(code, 2)
+            with open(mpath, "rb") as handle:
+                self.assertEqual(handle.read(), original)
+
     def write_pair(self, directory):
         mpath = os.path.join(directory, "m.csv")
         fpath = os.path.join(directory, "f.csv")
